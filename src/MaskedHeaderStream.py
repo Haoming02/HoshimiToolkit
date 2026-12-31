@@ -84,8 +84,8 @@ def __unobfuscate(
         logger.error(f'$S{ratio} Failed to unobfuscate "{name}.unity3d"')
 
 
-def Unobfuscate(jsonDB: dict, game: Game) -> bool:
-    __inputDirectory = os.path.join(ENV, game.name, "Assets")
+def Unobfuscate(jsonDB: dict, game: Game, assetsDir: str) -> bool:
+    __inputDirectory = str(assetsDir) if assetsDir else os.path.join(ENV, game.name, "Assets")
     __outputPath = os.path.join(ENV, game.name, "UnobfuscateAssets")
 
     if not os.path.isdir(__inputDirectory):
@@ -142,8 +142,8 @@ def Unobfuscate(jsonDB: dict, game: Game) -> bool:
     return True
 
 
-def RenameAll(jsonDB: dict, game: Game) -> bool:
-    __inputDirectory = os.path.join(ENV, game.name, "Assets")
+def RenameAll(jsonDB: dict, game: Game, assetsDir: str) -> bool:
+    __inputDirectory = str(assetsDir) if assetsDir else os.path.join(ENV, game.name, "Assets")
     __outputPath = os.path.join(ENV, game.name, "UnobfuscateAssets")
 
     if not os.path.isdir(__inputDirectory):

@@ -37,6 +37,7 @@
 
 - **--remote:** download assets from the game server
 - **--local:** only process files placed inside the `Assets` folder
+- **--assets \<path-to-folder\>:** decrypt assets already on disk from the game installation folder (**e.g.** `C:\...\<game>\octo\v1\foo`)
 
 <ins>Diff Mode</ins>
 

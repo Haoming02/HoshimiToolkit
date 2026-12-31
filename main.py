@@ -2,7 +2,7 @@ from src.options import DiffMode, Game, WorkMode
 from src.parser import parse
 
 
-def main(work: WorkMode, diff: DiffMode, game: Game):
+def main(work: WorkMode, diff: DiffMode, game: Game, assets: str):
     from src.ManifestDecryptor import Decrypt
 
     jsonDB, fullDB, status = Decrypt(diff, game)
@@ -16,13 +16,13 @@ def main(work: WorkMode, diff: DiffMode, game: Game):
 
     from src.MaskedHeaderStream import PruneAssets, RenameAll, Unobfuscate
 
-    if not Unobfuscate(jsonDB, game):
+    if not Unobfuscate(jsonDB, game, assets):
         return
 
-    if not RenameAll(jsonDB, game):
+    if not RenameAll(jsonDB, game, assets):
         return
 
-    if not PruneAssets(fullDB, game):
+    if assets is None and not PruneAssets(fullDB, game):
         return
 
     from src.logging import logger
@@ -31,5 +31,5 @@ def main(work: WorkMode, diff: DiffMode, game: Game):
 
 
 if __name__ == "__main__":
-    work, diff, game = parse()
-    main(work, diff, game)
+    work, diff, game, assets = parse()
+    main(work, diff, game, assets)

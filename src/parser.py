@@ -1,4 +1,5 @@
 import argparse
+from pathlib import Path
 
 from .options import DiffMode, Game, WorkMode
 
@@ -16,12 +17,14 @@ game = parser.add_mutually_exclusive_group(required=True)
 game.add_argument("--ipr", action="store_true", help="Idoly Pride")
 game.add_argument("--gakumas", action="store_true", help="Gakuen Idolmaster")
 
+parser.add_argument("--assets", type=Path, default=None, help="Folder to the game assets (force local mode)")
 
-def parse() -> tuple[WorkMode, DiffMode, Game]:
+
+def parse() -> tuple[WorkMode, DiffMode, Game, Path | None]:
     args = parser.parse_args()
 
-    work = WorkMode.local if args.local else WorkMode.remote
+    work = WorkMode.local if (args.assets is not None or args.local) else WorkMode.remote
     diff = DiffMode.all if args.all else DiffMode.diff
     game = Game.gakumas if args.gakumas else Game.ipr
 
-    return (work, diff, game)
+    return (work, diff, game, args.assets)
