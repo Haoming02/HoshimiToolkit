@@ -1,5 +1,4 @@
 import os
-import re
 import threading
 import time
 from concurrent.futures import ALL_COMPLETED, ThreadPoolExecutor, wait
@@ -12,7 +11,6 @@ from .logging import logger
 from .options import CPU_THREADS, FILTER, MAX_RETRY, Game
 
 lock = threading.Lock()
-_FILTER = re.compile(FILTER)
 
 countCurrent = 0
 countError = 0
@@ -20,11 +18,14 @@ countTotal = 0
 
 existingFilenames: set[str] = {}
 
+session = requests.Session()
+"""shared connection pool reused by all download threads"""
+
 
 def __download(url: str, filePath: Path):
     for i in range(MAX_RETRY):
         try:
-            r = requests.get(url, timeout=30)
+            r = session.get(url, timeout=30)
             if r.status_code == 200:
                 filePath.write_bytes(r.content)
                 return
@@ -32,7 +33,8 @@ def __download(url: str, filePath: Path):
                 raise ConnectionError(f"Status: {r.status_code}")
         except Exception as e:
             logger.debug(f'Failed to download "{url}" - {e}')
-            time.sleep(5 * i)
+            if i < MAX_RETRY - 1:
+                time.sleep(5 * (i + 1))
 
     raise TimeoutError
 
@@ -53,36 +55,35 @@ def __downloadSingle(path: Path, item: dict, _type: str, url_format: str, game: 
         logger.warning(f'({countCurrent}/{countTotal}) File "{md5}" already exists')
         return
 
-    if not re.search(_FILTER, item["name"]):
+    if not FILTER.search(item["name"]):
         with lock:
             countCurrent = countCurrent + 1
         logger.info(f'$S({countCurrent}/{countTotal}) File "{md5}" skipped')
         return
 
-    if game is Game.gakumas:
-        url = url_format.format(
-            o=str(item["objectName"]),
-            type=str(item["type"]),
-        )
-
-    else:
-        url = url_format.format(
-            v=str(item["uploadVersionId"]),
-            o=str(item["objectName"]),
-            g=str(item["generation"]),
-            type=str(_type),
-        )
-
     try:
+        if game is Game.gakumas:
+            url = url_format.format(
+                o=str(item["objectName"]),
+                type=str(item["type"]),
+            )
+        else:
+            url = url_format.format(
+                v=str(item["uploadVersionId"]),
+                o=str(item["objectName"]),
+                g=str(item["generation"]),
+                type=str(_type),
+            )
+
         __download(url, path.joinpath(md5))
         with lock:
             countCurrent += 1
         logger.info(f'$S({countCurrent}/{countTotal}) File "{md5}" downloaded')
-    except Exception:
+    except Exception as e:
         with lock:
             countCurrent += 1
             countError += 1
-        logger.error(f'({countCurrent}/{countTotal}) File "{md5}" failed to download')
+        logger.error(f'({countCurrent}/{countTotal}) File "{md5}" failed to download\n\t{e}')
 
 
 def DownloadAll(jsonDB: dict, game: Game):
@@ -97,24 +98,26 @@ def DownloadAll(jsonDB: dict, game: Game):
     assetBundleList: list = jsonDB["assetBundleList"]
     resourceList: list = jsonDB["resourceList"]
 
-    global countTotal
-    countTotal = len(assetBundleList) + len(resourceList)
+    global countCurrent, countError, countTotal
+    countCurrent = 0
+    countError = 0
+
+    # one md5 is one file on disk; duplicates in the manifest are only queued once
+    seen: set[str] = set()
+    workItems: list[tuple[dict, str]] = []
+    for kind, items in (("assetbundle", assetBundleList), ("resources", resourceList)):
+        for item in items:
+            if item["md5"] not in seen:
+                seen.add(item["md5"])
+                workItems.append((item, kind))
+
+    countTotal = len(workItems)
     logger.info(f"Started processing {countTotal} assets...")
 
     executor = ThreadPoolExecutor(max_workers=CPU_THREADS)
     urlFormat: str = jsonDB["urlFormat"]
 
-    allTasks = [
-        executor.submit(__downloadSingle, path, item, "assetbundle", urlFormat, game)
-        for item in assetBundleList
-    ]
-
-    allTasks.extend(
-        [
-            executor.submit(__downloadSingle, path, item, "resources", urlFormat, game)
-            for item in resourceList
-        ]
-    )
+    allTasks = [executor.submit(__downloadSingle, path, item, kind, urlFormat, game) for item, kind in workItems]
 
     wait(allTasks, return_when=ALL_COMPLETED)
 

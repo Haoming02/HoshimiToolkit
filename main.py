@@ -5,7 +5,7 @@ from src.parser import parse
 def main(work: WorkMode, diff: DiffMode, game: Game):
     from src.ManifestDecryptor import Decrypt
 
-    jsonDB, status = Decrypt(diff, game)
+    jsonDB, fullDB, status = Decrypt(diff, game)
     if status is False:
         return
 
@@ -14,12 +14,15 @@ def main(work: WorkMode, diff: DiffMode, game: Game):
 
         DownloadAll(jsonDB, game)
 
-    from src.MaskedHeaderStream import RenameAll, Unobfuscate
+    from src.MaskedHeaderStream import PruneAssets, RenameAll, Unobfuscate
 
     if not Unobfuscate(jsonDB, game):
         return
 
     if not RenameAll(jsonDB, game):
+        return
+
+    if not PruneAssets(fullDB, game):
         return
 
     from src.logging import logger

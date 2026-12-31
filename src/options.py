@@ -1,8 +1,10 @@
+import os
+import re
 from enum import Enum
 
 UNITY_VERSION = "2022.3.22f1"
 
-CPU_THREADS = 16
+CPU_THREADS = max(1, int(os.cpu_count() or 1) // 2)
 """adjust this according to your hardware"""
 MAX_RETRY = 5
 """number of attempts to download an asset"""
@@ -13,7 +15,7 @@ LOSSLESS = False
 FORMAT = "png"  # "jpg" | "png" | "webp"
 """image format"""
 
-FILTER = r"(.*(img|sud).*)"
+FILTER = re.compile(r"(.*(img|sud).*)")
 """
 the regular expression for assets to download
 see: https://regexr.com/

@@ -9,7 +9,7 @@ work_mode.add_argument("--remote", action="store_true", help="Download from serv
 work_mode.add_argument("--local", action="store_true", help="Extract local assets")
 
 diff_mode = parser.add_mutually_exclusive_group(required=True)
-diff_mode.add_argument("--diff", action="store_true", help="Only download new assets")
+diff_mode.add_argument("--diff", action="store_true", help="Only process new assets")
 diff_mode.add_argument("--all", action="store_true", help="Always download everything")
 
 game = parser.add_mutually_exclusive_group(required=True)

@@ -23,8 +23,8 @@ def __decryptCache(key: bytes, iv: bytes, cache: str) -> octodb_pb2.ProtobufDB:
 
     try:
         encryptedBytes = encryptCachePath.read_bytes()
-    except Exception:
-        logger.error("Failed to read the encrypted cache...")
+    except Exception as e:
+        logger.error(f"Failed to read the encrypted cache...\n\t{e}")
         return None
 
     try:
@@ -34,8 +34,8 @@ def __decryptCache(key: bytes, iv: bytes, cache: str) -> octodb_pb2.ProtobufDB:
             block_size=16,
             style="pkcs7",
         )
-    except Exception:
-        logger.error("Failed to decrypt the encrypted cache...")
+    except Exception as e:
+        logger.error(f"Failed to decrypt the encrypted cache...\n\t{e}")
         return None
 
     # The first 16 bytes are an md5 hash of the database
@@ -43,16 +43,14 @@ def __decryptCache(key: bytes, iv: bytes, cache: str) -> octodb_pb2.ProtobufDB:
 
     # Read the decrypted bytes to a protobuf object
     protoDatabase = octodb_pb2.Database()
-    protoDatabase.ParseFromString(decryptedBytes)
+    try:
+        protoDatabase.ParseFromString(decryptedBytes)
+    except Exception as e:
+        logger.error(f"Failed to parse the decrypted database...\n\t{e}")
+        return None
 
     logger.info(f"Current Revision: {protoDatabase.revision}")
     return protoDatabase
-
-
-def __proto2json(protoDb: octodb_pb2.ProtobufDB) -> str:
-    """Converts a protobuf serialized object to JSON string"""
-    jsonDb = MessageToJson(protoDb)
-    return jsonDb
 
 
 def __loadJson(jsonString: str) -> dict:
@@ -82,7 +80,10 @@ def __diffRevision(jsonDB: dict, cache: Cache) -> dict:
 
     if latest >= rev:
         logger.warning("The given Cache is duplicated / outdated...")
-        status = input("Continue? [Y/n]: ")
+        try:
+            status = input("Continue? [Y/n]: ")
+        except EOFError:
+            status = ""
         if status.strip() == "Y":
             return jsonDB
         else:
@@ -92,29 +93,17 @@ def __diffRevision(jsonDB: dict, cache: Cache) -> dict:
     prevDB: dict = cache[latest]
     cache[rev] = jsonDB
 
-    prevAssetBundle: set[int] = {it["id"] for it in prevDB["assetBundleList"]}
-    prevResource: set[int] = {it["id"] for it in prevDB["resourceList"]}
+    prevAssetBundle: dict[int, str] = {it["id"]: it["md5"] for it in prevDB["assetBundleList"]}
+    prevResource: dict[int, str] = {it["id"]: it["md5"] for it in prevDB["resourceList"]}
 
     addedDB = {
-        "assetBundleList": [
-            it1 for it1 in jsonDB["assetBundleList"] if it1["id"] not in prevAssetBundle
-        ],
-        "resourceList": [
-            it2 for it2 in jsonDB["resourceList"] if it2["id"] not in prevResource
-        ],
+        "assetBundleList": [it1 for it1 in jsonDB["assetBundleList"] if it1["id"] not in prevAssetBundle],
+        "resourceList": [it2 for it2 in jsonDB["resourceList"] if it2["id"] not in prevResource],
     }
 
     changedDB = {
-        "assetBundleList": [
-            it1
-            for it1 in jsonDB["assetBundleList"]
-            if it1["id"] in prevAssetBundle and it1["state"] == "UPDATE"
-        ],
-        "resourceList": [
-            it2
-            for it2 in jsonDB["resourceList"]
-            if it2["id"] in prevResource and it2["state"] == "UPDATE"
-        ],
+        "assetBundleList": [it1 for it1 in jsonDB["assetBundleList"] if it1["id"] in prevAssetBundle and it1["md5"] != prevAssetBundle[it1["id"]]],
+        "resourceList": [it2 for it2 in jsonDB["resourceList"] if it2["id"] in prevResource and it2["md5"] != prevResource[it2["id"]]],
     }
 
     diffDB = {
@@ -127,21 +116,20 @@ def __diffRevision(jsonDB: dict, cache: Cache) -> dict:
     return diffDB
 
 
-def Decrypt(diffMode: DiffMode, game: Game) -> tuple[dict, bool]:
+def Decrypt(diffMode: DiffMode, game: Game) -> tuple[dict, dict | None, bool]:
     cache = os.path.join(ENV, game.name, "EncryptedCache", "octocacheevai")
     if not os.path.isfile(cache):
         logger.error(f'Cache "{cache}" does not exist...')
-        return None, False
+        return None, None, False
 
     # Decrypt cache file
     KEY, IV = MagicStrings.get(game)
     protoDB: octodb_pb2.ProtobufDB = __decryptCache(KEY, IV, cache)
     if protoDB is None:
-        return None, False
+        return None, None, False
 
     # Convert protobuf to json
-    jsonString = __proto2json(protoDB)
-    jsonDB = __loadJson(jsonString)
+    jsonDB = __loadJson(MessageToJson(protoDB))
 
     outputPath = os.path.join(ENV, game.name, "DecryptedCaches")
     cache = Cache(
@@ -152,9 +140,12 @@ def Decrypt(diffMode: DiffMode, game: Game) -> tuple[dict, bool]:
     )
 
     # Process differences
-    diffDB = __diffRevision(jsonDB, cache)
-    if diffDB is None:
-        return None, False
+    try:
+        diffDB = __diffRevision(jsonDB, cache)
+    finally:
+        cache.close()
 
-    cache.close()
-    return (jsonDB if diffMode == DiffMode.all else diffDB), True
+    if diffDB is None:
+        return None, None, False
+
+    return (jsonDB if diffMode == DiffMode.all else diffDB), jsonDB, True

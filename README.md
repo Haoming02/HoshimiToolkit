@@ -3,45 +3,26 @@
 
 ### Getting Started
 
-0. Install [uv](https://github.com/astral-sh/uv)
-
-<details>
-<summary>Automatic Installation</summary>
-
-1. Run the `user-setup.bat` file
-
-</details>
-
-<details>
-<summary>Manual Installation</summary>
-
-1. Create a **v**irtual **env**ironment
-```bash
-> uv venv venv
-> venv\scripts\activate
-```
-
-2. Install the required packages
-```bash
-(venv) > uv pip install -r requirements.txt
-```
-
-</details>
+1. Install [uv](https://github.com/astral-sh/uv)
+2. Run the `user-setup.bat` file
 
 ### How to Use
 
 ##### Download
 
-1. Obtain the `octocacheevai` file from `/data/data/com.dev.game/files/octo/pdb/foo/bar` under Android
-2. Place the `octocacheevai` file under the `EncryptedCache` folder of the respective game folder
+1. Obtain the `octocacheevai` file from `/data/data/com.dev.game/files/octo/pdb/foo/bar`
+2. Place the `octocacheevai` file under the `EncryptedCache` folder of the respective game
 3. Change the [arguments](#commandline-arguments) in `user-download.bat`
 4. Change the [settings](#options) in `src/options.py`
 5. Run the `user-download.bat` file
 
-##### Extract Images
+> [!Note]
+> Obsolete assets from older versions are automatically deleted
 
-1. Change the [arguments](#commandline-arguments) in `user-resize.bat`
-2. Run the `user-resize.bat` file
+##### Extract Image
+
+1. Change the [arguments](#commandline-arguments) in `user-image.bat`
+2. Run the `user-image.bat` file
 
 ##### Extract Audio
 
@@ -59,8 +40,8 @@
 
 <ins>Diff Mode</ins>
 
-- **--diff:** only download assets that are different
-- **--all:** always try to download everything again
+- **--diff:** only download and process new assets
+- **--all:** always download and process everything again
 
 <ins>Game</ins>
 
@@ -69,18 +50,36 @@
 
 ### Options
 
-- **CPU_THREADS:** increase this value to speed up the processes; setting this too high may crash your system
+- **CPU_THREADS:** how many processes in parallel
+
+> **default:** half of available CPU threads
+
 - **MAX_RETRY:** how many retries before a download is considered failed
+
+> **default:** `5`
+
 - **OPTIMIZE:** save a more compressed image
+
+> **default:** `False`
+
 - **LOSSLESS:** use only lossless algorithm
+
+> **default:** `False`
+
 - **FORMAT:** `jpg` / `png` / `webp`
+
+> **default:** `png`
+
 - **FILTER:** a [regular expression](https://regexr.com/) to filter the assets to download
     - <b><ins>Examples</ins></b>
-        - `r"(.*(img|sud).*)"` downloads images and audios *(default)*
         - `r".*img.*"` only downloads images
         - `r".*"` simply downloads everything
 
-For **Resize**, if you simply want to extract every single image, change the `resize.py` script as follow:
+> **default:** `r"(.*(img|sud).*)"` downloads images and audios
+
+### Resize
+
+By default only specific images with known dimensions are extracted. If you simply want to extract every single image (without resizing), change the `resize.py` script as follow:
 
 ```py
 RESOLUTION: dict[re.Pattern, tuple[int, int, int | None] | None] = {
@@ -88,7 +87,7 @@ RESOLUTION: dict[re.Pattern, tuple[int, int, int | None] | None] = {
 }
 ```
 
-<hr>
+---
 
 ### Code of Conduct
 - Refrain from spoiling unreleased contents

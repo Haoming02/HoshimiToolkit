@@ -39,24 +39,29 @@ def __extract(file: Path, folder: Path):
             countCurrent += 1
         return
 
-    asset = UnityPy.load(str(file))
+    try:
+        asset = UnityPy.load(file.read_bytes())
 
-    for obj in asset.objects:
-        if obj.type.name == "AudioClip":
-            clip = obj.read()
+        for obj in asset.objects:
+            if obj.type.name == "AudioClip":
+                clip = obj.read()
 
-            for name, data in getattr(clip, "samples", {}).items():
-                dest = folder.joinpath(name)
-
-                if dest.is_file():
-                    logger.info(f'"{name}" skipped')
-                else:
-                    with open(str(dest), "wb") as f:
-                        f.write(data)
+                for name, data in getattr(clip, "samples", {}).items():
+                    dest = folder.joinpath(name)
 
                     with lock:
                         countCurrent += 1
-                    logger.info(f'$S({countCurrent}/{countTotal}) "{name}" extracted')
+
+                    if dest.is_file():
+                        logger.info(f'({countCurrent}/{countTotal}) "{name}" skipped')
+                    else:
+                        with open(str(dest), "wb") as f:
+                            f.write(data)
+                        logger.info(f'$S({countCurrent}/{countTotal}) "{name}" extracted')
+    except Exception as e:
+        with lock:
+            countCurrent += 1
+        logger.error(f'"{file.name}" failed to extract\n\t{e}')
 
 
 def main(game: Game):

@@ -1,6 +1,8 @@
 import os
+import re
 import threading
 from concurrent.futures import ALL_COMPLETED, ThreadPoolExecutor, wait
+from functools import lru_cache
 from pathlib import Path
 
 from . import ENV
@@ -10,6 +12,7 @@ from .options import CPU_THREADS, Game
 lock = threading.Lock()
 
 UNITY_SIGNATURE = b"\x55\x6e\x69\x74\x79"
+MD5_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 
 countCurrent = 0
 countError = 0
@@ -94,9 +97,27 @@ def Unobfuscate(jsonDB: dict, game: Game) -> bool:
     dict_md5_type = {item["md5"]: item["type"] for item in assetList}
 
     contents = Path(__inputDirectory).glob("**/*")
-    filePaths = [path for path in contents if path.name in dict_md5_name]
+    rev = str(jsonDB["revision"])
+    exportRoot = Path(__outputPath).joinpath(rev)
 
-    global countTotal
+    filePaths = []
+    skipped = 0
+    for path in contents:
+        md5 = path.name
+        if md5 not in dict_md5_name or not path.is_file():
+            continue
+        dest = exportRoot.joinpath(dict_md5_type[md5]).joinpath(f"{dict_md5_name[md5]}.unity3d")
+        if dest.exists():
+            skipped += 1
+            continue
+        filePaths.append(path)
+
+    if skipped > 0:
+        logger.info(f"Skipped {skipped} assetbundle(s) that are already unobfuscated")
+
+    global countCurrent, countError, countTotal
+    countCurrent = 0
+    countError = 0
     countTotal = len(filePaths)
 
     executor = ThreadPoolExecutor(max_workers=CPU_THREADS)
@@ -134,19 +155,34 @@ def RenameAll(jsonDB: dict, game: Game) -> bool:
     dict_md5_type = {item["md5"]: item["type"] for item in resourceList}
 
     contents = Path(__inputDirectory).glob("**/*")
-    filePaths = [path for path in contents if path.name in dict_md5_name]
+    rev = str(jsonDB["revision"])
+    exportRoot = Path(__outputPath).joinpath(rev)
+
+    filePaths = []
+    skipped = 0
+    for path in contents:
+        md5 = path.name
+        if md5 not in dict_md5_name or not path.is_file():
+            continue
+        if exportRoot.joinpath(dict_md5_type[md5]).joinpath(dict_md5_name[md5]).exists():
+            skipped += 1
+            continue
+        filePaths.append(path)
+
+    if skipped > 0:
+        logger.info(f"Skipped {skipped} resource(s) that are already renamed")
 
     countTotal = len(filePaths)
-    rev = str(jsonDB["revision"])
+
+    for t in {dict_md5_type[p.name] for p in filePaths}:
+        exportRoot.joinpath(t).mkdir(parents=True, exist_ok=True)
 
     for current, path in enumerate(filePaths):
         md5 = path.name
         name = dict_md5_name[md5]
         _type = dict_md5_type[md5]
 
-        exportFolder = Path(__outputPath).joinpath(rev).joinpath(_type)
-        exportFolder.mkdir(parents=True, exist_ok=True)
-        exportFolder.joinpath(name).write_bytes(path.read_bytes())
+        exportRoot.joinpath(_type).joinpath(name).write_bytes(path.read_bytes())
 
         logger.info(f'$S({current + 1}/{countTotal}) Resource "{name}" renamed')
 
@@ -154,6 +190,27 @@ def RenameAll(jsonDB: dict, game: Game) -> bool:
     return True
 
 
+def PruneAssets(jsonDB: dict, game: Game) -> bool:
+    __inputDirectory = os.path.join(ENV, game.name, "Assets")
+
+    if not os.path.isdir(__inputDirectory):
+        logger.error(f'Folder "{__inputDirectory}" does not exist...')
+        return False
+
+    md5s: set[str] = {item["md5"] for item in jsonDB["assetBundleList"]}
+    md5s.update(item["md5"] for item in jsonDB["resourceList"])
+
+    removed = 0
+    for path in Path(__inputDirectory).glob("**/*"):
+        if MD5_PATTERN.match(path.name) and path.is_file() and path.name not in md5s:
+            path.unlink()
+            removed += 1
+
+    logger.info(f"Pruned {removed} obsolete file(s) from Assets")
+    return True
+
+
+@lru_cache(maxsize=4096)
 def __stringToMaskBytes(maskStr: str, maskStrLen: int, bytesLen: int) -> bytes:
     maskBytes = bytearray(bytesLen)
 
@@ -162,10 +219,7 @@ def __stringToMaskBytes(maskStr: str, maskStrLen: int, bytesLen: int) -> bytes:
         j = 0
         k = bytesLen - 1
         while maskStrLen != j:
-            charJ = maskStr[j]
-            charJ = int.from_bytes(
-                charJ.encode("ascii"), byteorder="little", signed=False
-            )
+            charJ = ord(maskStr[j])
             j += 1
             maskBytes[i] = charJ
             i += 2

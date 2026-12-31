@@ -56,30 +56,35 @@ def __resize(file: Path, folder: Path):
     size = resolution[0:2]
     crop = resolution[2]
 
-    asset = UnityPy.load(str(file))
+    try:
+        asset = UnityPy.load(file.read_bytes())
 
-    for obj in asset.objects:
-        if obj.type.name in ("Texture2D", "Sprite"):
-            data: "Texture2D" = obj.read()
-            dest = folder.joinpath(f"{data.m_Name}.{FORMAT}")
+        for obj in asset.objects:
+            if obj.type.name in ("Texture2D", "Sprite"):
+                data: "Texture2D" = obj.read()
+                dest = folder.joinpath(f"{data.m_Name}.{FORMAT}")
 
-            if dest.is_file():
+                if dest.is_file():
+                    with lock:
+                        countCurrent += 1
+                    logger.info(f'({countCurrent}/{countTotal}) "{data.m_Name}" skipped')
+                    continue
+
+                img = data.image
+
+                if size[0] and size[1]:
+                    img = img.resize(size, Image.Resampling.LANCZOS)
+                if crop is not None:
+                    img = img.crop((crop, crop, size[0] - crop, size[1] - crop))
+
+                img.save(dest, optimize=OPTIMIZE, quality=100, lossless=LOSSLESS)
                 with lock:
                     countCurrent += 1
-                logger.info(f'({countCurrent}/{countTotal}) "{data.m_Name}" skipped')
-                continue
-
-            img = data.image
-
-            if size[0] and size[1]:
-                img = img.resize(size, Image.Resampling.LANCZOS)
-            if crop is not None:
-                img = img.crop((crop, crop, size[0] - crop, size[1] - crop))
-
-            img.save(dest, optimize=OPTIMIZE, quality=100, lossless=LOSSLESS)
-            with lock:
-                countCurrent += 1
-            logger.info(f'$S({countCurrent}/{countTotal}) "{data.m_Name}" resized')
+                logger.info(f'$S({countCurrent}/{countTotal}) "{data.m_Name}" resized')
+    except Exception as e:
+        with lock:
+            countCurrent += 1
+        logger.error(f'"{file.name}" failed to resize\n\t{e}')
 
 
 def main(game: Game):
